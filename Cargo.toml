@@ -3,7 +3,7 @@ name = "xmip-core-authenticate-windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-authenticate-windows"
+repository = "https://github.com/xmip-io/xmip-core-authenticate-windows"
 description = "Authenticate by Windows: proves a credential through the host's SSPI, refusing where no SSPI is reachable from this build. A xmip-core-authenticate technology."
 publish.workspace = true
 
