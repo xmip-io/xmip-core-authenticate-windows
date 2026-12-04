@@ -41,7 +41,20 @@ use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
 use identify::evidence::{self, PASSWORD};
-use xcore::{Mechanism, mechanism};
+use xcore::{Assurance, IdentityClass, Layer, Mechanism};
+
+/// The mechanism this module implements, declared here: a credential
+/// proven by the host's SSPI.
+#[must_use]
+pub fn mechanism() -> Mechanism {
+    Mechanism::declare(
+        env!("CARGO_PKG_NAME"),
+        "windows",
+        IdentityClass::SharedSecret,
+        Layer::Transport,
+        Assurance::Authenticates,
+    )
+}
 
 /// Verifies a `username` claim with a `password` proof through the host's
 /// logon facility.
@@ -92,7 +105,7 @@ impl WindowsAuthenticator {
 
 impl Authenticator for WindowsAuthenticator {
     fn mechanism(&self) -> Mechanism {
-        mechanism::windows()
+        crate::mechanism()
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
@@ -122,6 +135,7 @@ impl Authenticator for WindowsAuthenticator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use authenticate::mechanism;
     use authenticate::{Acceptance, PartyRegistry, Refusal, authenticate};
     use std::assert_matches;
     use xcore::{PartyId, Purpose};
@@ -174,8 +188,8 @@ mod tests {
             );
         }
         // A claim the first gate already filed under this mechanism reads too.
-        let filed = Presented::passed(mechanism::windows(), "alice")
-            .with_proof(evidence::PASSWORD, "pencil");
+        let filed =
+            Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
         assert_eq!(verifier.verify(&filed).expect("verified"), Verified::Proven);
     }
 
@@ -269,8 +283,8 @@ mod tests {
 
     #[test]
     fn through_the_gate_the_refusal_carries_the_reason_to_the_operator() {
-        let acceptance = Acceptance::closed().accepting(&mechanism::windows());
-        let filed = Presented::passed(mechanism::windows(), "CORP\\alice")
+        let acceptance = Acceptance::closed().accepting(&crate::mechanism());
+        let filed = Presented::passed(crate::mechanism(), "CORP\\alice")
             .with_proof(evidence::PASSWORD, "pencil");
 
         let bound = verifier();
