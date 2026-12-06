@@ -15,14 +15,14 @@
 //! locked-out account or an expired password is refused with Win32's name
 //! for it.
 //!
-//! **No SSPI is reachable from this build.** Calling Secur32 takes unsafe
-//! code and `unsafe_code = "forbid"` stands in every crate, so the host
-//! facility is the [`Logon`] trait, and an authenticator that is given none
-//! refuses every logon with that reason, on every operating system, Windows
-//! included (ADR-0050, amendment 2026-09-16). [`InProcess`] is a security
+//! **No SSPI is reachable from this build.** The host facility is the
+//! [`Logon`] trait (ADR-0050, amendment 2026-09-16), and no logon binds
+//! Secur32 yet, so an authenticator that is given none refuses every logon,
+//! on every operating system, Windows included. [`InProcess`] is a security
 //! authority that lives in the process, and is what the tests prove the
-//! path against. The binding is queued behind the owner's ruling on where
-//! unsafe may live. A Kerberos ticket or an NTLM exchange is `kerberos`'s
+//! path against. The binding may call Secur32 from one named file that
+//! allows unsafe code (ADR-0050, amendment 2026-09-25) and is not written:
+//! open problem 317. A Kerberos ticket or an NTLM exchange is `kerberos`'s
 //! or `ntlm`'s to verify; this mechanism keeps its own name, `windows`, so
 //! an Acceptance can say which verifier a Location uses.
 //!
