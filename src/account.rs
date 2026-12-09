@@ -111,57 +111,62 @@ mod tests {
 
     #[test]
     fn a_name_is_read_in_each_of_its_three_shapes() {
-        let down_level = Account::parse("CORP\\alice", None).expect("read");
+        let down_level = Account::parse("CORP\\alice", None).expect("the account name should read");
         assert_eq!(down_level.domain.as_deref(), Some("corp"));
         assert_eq!(down_level.user, "alice");
         assert_eq!(down_level.to_string(), "corp\\alice");
 
-        let principal = Account::parse("alice@corp.example", Some("OTHER")).expect("read");
+        let principal = Account::parse("alice@corp.example", Some("OTHER"))
+            .expect("the account name should read");
         assert_eq!(principal.domain.as_deref(), Some("corp.example"));
         assert_eq!(principal.user, "alice");
 
-        let bare = Account::parse("alice", Some("CORP")).expect("read");
+        let bare = Account::parse("alice", Some("CORP")).expect("the account name should read");
         assert_eq!(bare, down_level);
-        let local = Account::parse("alice", None).expect("read");
+        let local = Account::parse("alice", None).expect("the account name should read");
         assert_eq!(local.domain, None);
         assert_eq!(local.to_string(), "alice");
     }
 
     #[test]
     fn two_spellings_of_one_account_share_a_canonical_form() {
-        let upper = Account::parse("CORP\\Alice", None).expect("read");
-        let lower = Account::parse("alice", Some("corp")).expect("read");
+        let upper = Account::parse("CORP\\Alice", None).expect("the account name should read");
+        let lower = Account::parse("alice", Some("corp")).expect("the account name should read");
         assert_eq!(upper.canonical(), "corp\\alice");
         assert_eq!(upper.canonical(), lower.canonical());
-        let local = Account::parse("Alice", None).expect("read");
+        let local = Account::parse("Alice", None).expect("the account name should read");
         assert_eq!(local.canonical(), ".\\alice");
     }
 
     #[test]
     fn the_down_level_name_and_the_user_principal_name_are_the_same_account() {
-        let down_level = Account::parse("PARTYX\\jane", None).expect("read");
-        let principal = Account::parse("Jane@partyx", None).expect("read");
-        let bare = Account::parse("JANE", Some("PartyX")).expect("read");
+        let down_level =
+            Account::parse("PARTYX\\jane", None).expect("the account name should read");
+        let principal = Account::parse("Jane@partyx", None).expect("the account name should read");
+        let bare = Account::parse("JANE", Some("PartyX")).expect("the account name should read");
         assert!(down_level.is(&principal));
         assert!(principal.is(&bare));
-        let name = down_level.principal().expect("in a domain");
+        let name = down_level
+            .principal()
+            .expect("a down-level name should be in a domain");
         assert_eq!(name.to_string(), "jane@partyx");
 
-        let local = Account::parse("jane", None).expect("read");
+        let local = Account::parse("jane", None).expect("the account name should read");
         assert_eq!(local.principal(), None);
-        assert!(local.is(&Account::parse("Jane", None).expect("read")));
+        assert!(local.is(&Account::parse("Jane", None).expect("the account name should read")));
         assert!(
             !local.is(&down_level),
             "the host's jane is not the domain's"
         );
-        let elsewhere = Account::parse("jane@other", None).expect("read");
+        let elsewhere = Account::parse("jane@other", None).expect("the account name should read");
         assert!(!down_level.is(&elsewhere));
     }
 
     #[test]
     fn what_is_not_an_account_name_is_refused_by_name() {
         for name in ["", "CORP\\", "\\alice", "@corp", "alice@", "A\\B\\c", "a/b"] {
-            let failure = Account::parse(name, Some("CORP")).expect_err("refused");
+            let failure =
+                Account::parse(name, Some("CORP")).expect_err("the name should be refused");
             assert!(
                 failure.message.contains("is not a Windows account name"),
                 "{name}: {}",
@@ -169,12 +174,13 @@ mod tests {
             );
         }
         // The last at-sign divides, so a user part may hold one (ADR-0054).
-        let guest = Account::parse("a@b@c", Some("CORP")).expect("read");
+        let guest = Account::parse("a@b@c", Some("CORP")).expect("the account name should read");
         assert_eq!(
             (guest.user.as_str(), guest.domain.as_deref()),
             ("a@b", Some("c"))
         );
-        let failure = Account::parse("alice", Some("not a domain")).expect_err("refused");
+        let failure =
+            Account::parse("alice", Some("not a domain")).expect_err("the name should be refused");
         assert!(
             failure.message.contains("'not a domain' is not a domain"),
             "{}",

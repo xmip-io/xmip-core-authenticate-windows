@@ -12,6 +12,8 @@
 //! process, which is what the tests run against and what a binding will be
 //! measured against when the owner rules on where unsafe may live.
 
+use std::fmt;
+
 use crate::account::Account;
 use authenticate::AuthenticateError;
 use authenticate::store::CredentialStore;
@@ -91,11 +93,20 @@ impl Logon for Unreachable {
 /// A security authority in the process: accounts enrolled by domain and
 /// user, compared without regard to case as Windows compares them, with the
 /// passwords kept as the capability's salted verifiers.
-#[derive(Debug)]
 pub struct InProcess {
     store: CredentialStore,
     disabled: Vec<String>,
     locked_out: Vec<String>,
+}
+
+/// The accounts disabled and locked out: a verifier is never printed.
+impl fmt::Debug for InProcess {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InProcess")
+            .field("disabled", &self.disabled)
+            .field("locked_out", &self.locked_out)
+            .finish_non_exhaustive()
+    }
 }
 
 impl InProcess {
@@ -152,7 +163,7 @@ mod tests {
     use super::*;
 
     fn account(name: &str) -> Account {
-        Account::parse(name, None).expect("an account")
+        Account::parse(name, None).expect("the account name should read")
     }
 
     fn authority() -> InProcess {
@@ -170,7 +181,7 @@ mod tests {
         let logon = |name: &str, password: &str| {
             authority
                 .logon(&account(name), password)
-                .expect("the authority was asked")
+                .expect("the authority should be asked")
         };
         assert_eq!(logon("CORP\\alice", "pencil"), Outcome::Success);
         assert_eq!(logon("corp\\ALICE", "pencil"), Outcome::Success);
@@ -196,7 +207,7 @@ mod tests {
     fn the_unreachable_facility_logs_nobody_on_and_says_why() {
         let failure = Unreachable
             .logon(&account("CORP\\alice"), "pencil")
-            .expect_err("refused");
+            .expect_err("the unreachable facility should refuse every logon");
         assert!(
             failure.message.starts_with(UNREACHABLE),
             "{}",
