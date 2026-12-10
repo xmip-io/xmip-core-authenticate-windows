@@ -37,10 +37,12 @@ pub mod logon;
 pub use account::Account;
 pub use logon::{InProcess, Logon, Outcome, UNREACHABLE, Unreachable};
 
+use std::fmt;
+
 use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
-use identify::evidence::{self, PASSWORD};
+use identify::evidence::PASSWORD;
 use xcore::{Assurance, IdentityClass, Layer, Mechanism};
 
 /// The mechanism this module implements, declared here: a credential
@@ -66,6 +68,15 @@ pub struct WindowsAuthenticator {
 impl Default for WindowsAuthenticator {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The domain alone: the facility is the host's.
+impl fmt::Debug for WindowsAuthenticator {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WindowsAuthenticator")
+            .field("domain", &self.domain)
+            .finish_non_exhaustive()
     }
 }
 
@@ -105,12 +116,12 @@ impl WindowsAuthenticator {
 
 impl Authenticator for WindowsAuthenticator {
     fn mechanism(&self) -> Mechanism {
-        crate::mechanism()
+        mechanism()
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
         authenticate::account::user_claim(presented, &self.mechanism())?;
-        let password = presented.proof(evidence::PASSWORD).ok_or_else(|| {
+        let password = presented.proof(PASSWORD).ok_or_else(|| {
             AuthenticateError::new(format!(
                 "no '{PASSWORD}' proof was presented with the username '{}'",
                 presented.value
@@ -137,11 +148,12 @@ mod tests {
     use super::*;
     use authenticate::mechanism;
     use authenticate::{Acceptance, PartyRegistry, Refusal, authenticate};
+    use identify::evidence;
     use std::assert_matches;
     use xcore::{PartyId, Purpose};
 
     fn account(name: &str) -> Account {
-        Account::parse(name, None).expect("an account")
+        Account::parse(name, None).expect("the account name should read")
     }
 
     fn verifier() -> WindowsAuthenticator {
@@ -155,7 +167,7 @@ mod tests {
     }
 
     fn claim(username: &str, password: &str) -> Presented {
-        Presented::passed(mechanism::username(), username).with_proof(evidence::PASSWORD, password)
+        Presented::passed(mechanism::username(), username).with_proof(PASSWORD, password)
     }
 
     #[test]
@@ -163,7 +175,7 @@ mod tests {
         let verifier = WindowsAuthenticator::default();
         let failure = verifier
             .verify(&claim("CORP\\alice", "pencil"))
-            .expect_err("refused");
+            .expect_err("the logon should be refused");
         assert!(
             failure
                 .message
@@ -182,15 +194,21 @@ mod tests {
         assert_eq!(verifier.domain(), Some("CORP"));
         for name in ["alice", "CORP\\alice", "corp\\Alice", "alice@corp"] {
             assert_eq!(
-                verifier.verify(&claim(name, "pencil")).expect("verified"),
+                verifier
+                    .verify(&claim(name, "pencil"))
+                    .expect("the facility should conclude on the claim"),
                 Verified::Proven,
                 "{name}"
             );
         }
         // A claim the first gate already filed under this mechanism reads too.
-        let filed =
-            Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
-        assert_eq!(verifier.verify(&filed).expect("verified"), Verified::Proven);
+        let filed = Presented::passed(mechanism(), "alice").with_proof(PASSWORD, "pencil");
+        assert_eq!(
+            verifier
+                .verify(&filed)
+                .expect("the facility should conclude on the claim"),
+            Verified::Proven
+        );
     }
 
     #[test]
@@ -202,7 +220,9 @@ mod tests {
             ("OTHER\\alice", "pencil"),
         ] {
             assert_eq!(
-                verifier.verify(&claim(name, password)).expect("verified"),
+                verifier
+                    .verify(&claim(name, password))
+                    .expect("the facility should conclude on the claim"),
                 Verified::Refused,
                 "{name}"
             );
@@ -213,7 +233,7 @@ mod tests {
     fn a_disabled_account_is_refused_with_win32s_name_for_it() {
         let failure = verifier()
             .verify(&claim("retired", "pencil"))
-            .expect_err("refused");
+            .expect_err("the logon should be refused");
         assert_eq!(
             failure.message,
             "the host refused to log 'corp\\retired' on: ERROR_ACCOUNT_DISABLED (1331)"
@@ -223,7 +243,9 @@ mod tests {
     #[test]
     fn a_missing_proof_a_malformed_name_and_another_mechanism_are_refused_by_name() {
         let bare = Presented::passed(mechanism::username(), "alice");
-        let failure = verifier().verify(&bare).expect_err("refused");
+        let failure = verifier()
+            .verify(&bare)
+            .expect_err("the logon should be refused");
         assert!(
             failure.message.contains("'password' proof"),
             "{}",
@@ -231,7 +253,7 @@ mod tests {
         );
         let failure = verifier()
             .verify(&claim("CORP\\", "pencil"))
-            .expect_err("refused");
+            .expect_err("the logon should be refused");
         assert!(
             failure.message.contains("not a Windows account name"),
             "{}",
@@ -239,7 +261,9 @@ mod tests {
         );
         let ticket = Presented::passed(mechanism::kerberos(), "alice@CORP.EXAMPLE")
             .with_proof("kerberos.ap-req", "YII=");
-        let failure = verifier().verify(&ticket).expect_err("refused");
+        let failure = verifier()
+            .verify(&ticket)
+            .expect_err("the logon should be refused");
         assert!(
             failure.message.contains("'kerberos'"),
             "{}",
@@ -253,10 +277,17 @@ mod tests {
         let verifier = WindowsAuthenticator::new().with_facility(authority);
         let filed =
             claim("PARTYX\\Jane", "pencil").with_evidence(evidence::PRINCIPAL_USER, "jane@partyx");
-        assert_eq!(verifier.verify(&filed).expect("verified"), Verified::Proven);
+        assert_eq!(
+            verifier
+                .verify(&filed)
+                .expect("the facility should conclude on the claim"),
+            Verified::Proven
+        );
         let principal = claim("jane@PartyX", "pencil");
         assert_eq!(
-            verifier.verify(&principal).expect("verified"),
+            verifier
+                .verify(&principal)
+                .expect("the facility should conclude on the claim"),
             Verified::Proven
         );
     }
@@ -265,7 +296,9 @@ mod tests {
     fn evidence_of_another_account_than_the_one_presented_is_refused_naming_both() {
         let filed =
             claim("CORP\\alice", "pencil").with_evidence(evidence::PRINCIPAL_USER, "mallory@corp");
-        let failure = verifier().verify(&filed).expect_err("refused");
+        let failure = verifier()
+            .verify(&filed)
+            .expect_err("the logon should be refused");
         assert!(
             failure.message.contains("'alice@corp'") && failure.message.contains("'mallory@corp'"),
             "{}",
@@ -283,18 +316,18 @@ mod tests {
 
     #[test]
     fn through_the_gate_the_refusal_carries_the_reason_to_the_operator() {
-        let acceptance = Acceptance::closed().accepting(&crate::mechanism());
-        let filed = Presented::passed(crate::mechanism(), "CORP\\alice")
-            .with_proof(evidence::PASSWORD, "pencil");
+        let acceptance = Acceptance::closed().accepting(&mechanism());
+        let filed = Presented::passed(mechanism(), "CORP\\alice").with_proof(PASSWORD, "pencil");
 
         let bound = verifier();
-        let identity = authenticate(&acceptance, &[&bound], &Registry, &filed).expect("accepted");
+        let identity = authenticate(&acceptance, &[&bound], &Registry, &filed)
+            .expect("the proven claim should be accepted");
         assert_eq!(identity.party_id, Some(PartyId::new(9)));
         assert_eq!(identity.verified, Verified::Proven);
 
         let unbound = WindowsAuthenticator::new();
-        let refusal =
-            authenticate(&acceptance, &[&unbound], &Registry, &filed).expect_err("refused");
+        let refusal = authenticate(&acceptance, &[&unbound], &Registry, &filed)
+            .expect_err("the logon should be refused");
         assert_matches!(
             &refusal,
             Refusal::NotProven { detail, .. } if detail.contains(UNREACHABLE),
